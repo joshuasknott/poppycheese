@@ -55,6 +55,13 @@ test('kitchen controls', { timeout: 90000 }, async (t) => {
       await page.waitForFunction(() => window.game?.player);
       const checkCanvas = async () => {
         const { width, height } = page.viewportSize();
+        // setViewportSize can resolve before the game's resize handler runs.
+        await page.waitForFunction(({ width, height }) => {
+          const canvas = document.querySelector('canvas');
+          const rect = canvas?.getBoundingClientRect();
+          return rect?.width === width && rect.height === height &&
+            canvas.width === width && canvas.height === height;
+        }, { width, height }, { timeout: 5000 });
         assert.deepEqual(await page.locator('canvas').boundingBox(), { x: 0, y: 0, width, height });
       };
       await checkCanvas();
@@ -101,6 +108,10 @@ test('kitchen controls', { timeout: 90000 }, async (t) => {
         game.running, game.right, game.player.x, game.player.y,
       ]), [true, 0, 0, 1.5]);
       await page.keyboard.up('d');
+      if (mobile) {
+        await page.setViewportSize({ width: 360, height: 640 });
+        await checkCanvas();
+      }
       assert.deepEqual(errors, []);
     });
   }
