@@ -383,12 +383,6 @@ function saveHighScore() {
 
 function gameOver() {
   setPlaying(false);
-  clearInterval(cheeseInterval);
-  clearInterval(obstacleInterval);
-  clearInterval(knifeInterval);
-  
-  // DON'T stop the animation loop - keep it running for Photo Mode
-  // Animation loop continues, but game logic stops due to gameRunning = false
   
   // Enable Photo Mode (OrbitControls)
   controls.enabled = true;
@@ -397,6 +391,7 @@ function gameOver() {
   if (score > highScore) {
     highScore = score;
     saveHighScore();
+    updateScoreboard();
   }
   
   // Update game over screen
@@ -473,6 +468,7 @@ function jump() {
 
 window.addEventListener('blur', releaseInputs);
 document.addEventListener('visibilitychange', () => {
+  lastFrameTime = null;
   if (document.hidden) releaseInputs();
 });
 
@@ -519,15 +515,22 @@ window.addEventListener('resize', () => {
 });
 
 // 8. Main Animation Loop
-let cheeseInterval;
-let obstacleInterval;
-let knifeInterval;
-let animationId;
+// Preserve the original 60 Hz physics, including collision checks on every step.
+const stepsPerSecond = 60;
+const maxFrameMs = 250; // At most 15 steps per render. Drop excess time after stalls.
+const spawners = [
+  { spawn: spawnCheese, interval: 1790 },
+  { spawn: spawnObstacle, interval: 3525 },
+  { spawn: spawnKnife, interval: 5765 },
+];
+let lastFrameTime = null;
+let elapsedMs = 0;
+let tick = 0;
 
-function animate() {
-  animationId = requestAnimationFrame(animate);
+function animate(now) {
+  requestAnimationFrame(animate);
 
-  // Debug logging for mobile (every 60 frames = ~1 second)
+  // Debug logging for mobile (every 60 rendered frames)
   if (isMobile) {
     frameCount++;
     if (frameCount % 60 === 0) {
@@ -538,8 +541,31 @@ function animate() {
     }
   }
 
-  // Game logic only runs when game is active
-  if (gameRunning) {
+  advanceGame(now);
+  // Keep Photo Mode rendering after game over.
+  controls.update();
+  composer.render();
+}
+
+function advanceGame(now) {
+  if (!gameRunning || document.hidden) return;
+  // The first frame after a start, retry or visibility change anchors the clock.
+  if (lastFrameTime !== null) {
+    elapsedMs += Math.min(now - lastFrameTime, maxFrameMs);
+  }
+  lastFrameTime = now;
+
+  const targetTick = Math.floor(elapsedMs * stepsPerSecond / 1000);
+  while (gameRunning && tick < targetTick) {
+    tick++;
+    const simulationMs = tick * 1000 / stepsPerSecond;
+    for (const spawner of spawners) {
+      if (simulationMs >= spawner.nextAt) {
+        spawner.spawn();
+        spawner.nextAt += spawner.interval;
+      }
+    }
+
     // Player Movement (only if poppy is loaded)
     if (poppy) {
       if (keys.a.size && poppy.position.x > -8) { // Adjusted boundaries for larger board
@@ -654,10 +680,6 @@ function animate() {
       }
     }
   }
-
-  // Always update controls and render, regardless of game state
-  controls.update();
-  composer.render();
 }
 
 // 9. Game Start Function
@@ -673,7 +695,6 @@ function startGame() {
   }
   controls.target.set(0, 0, 0);
   loadHighScore();
-  updateScoreboard();
   
   // Reset camera to fixed static position
   camera.position.set(0, 11, 15);
@@ -690,10 +711,10 @@ function startGame() {
   obstacles.length = 0;
   knives.length = 0;
   
-  // Start spawning with better separation - 1.56x faster spawn rate (1.3 * 1.2)
-  cheeseInterval = setInterval(spawnCheese, 1790); // 2150 / 1.2 = 1792 (rounded to 1790)
-  obstacleInterval = setInterval(spawnObstacle, 3525); // 4230 / 1.2 = 3525
-  knifeInterval = setInterval(spawnKnife, 5765); // 6920 / 1.2 = 5767 (rounded to 5765)
+  lastFrameTime = null;
+  elapsedMs = 0;
+  tick = 0;
+  for (const spawner of spawners) spawner.nextAt = spawner.interval;
 }
 
 // 10. Start Screen Logic
@@ -701,12 +722,15 @@ const startButton = document.getElementById('start-button');
 const restartButton = document.getElementById('restart-button');
 
 startButton.addEventListener('click', () => {
+  startButton.blur();
   const startScreen = document.getElementById('start-screen');
   startScreen.style.display = 'none';
   startGame();
 });
 
 restartButton.addEventListener('click', () => {
+  // Release focus before hiding the button so an immediate Space reaches the game.
+  restartButton.blur();
   const winScreen = document.getElementById('win-screen');
   winScreen.style.display = 'none';
   startGame();
