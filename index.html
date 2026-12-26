@@ -2,8 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/vite.svg" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -29,9 +28,9 @@
     </div>
     
     <!-- Touch Controls for Mobile -->
-    <div id="left-control">←</div>
-    <div id="right-control">→</div>
-    <div id="jump-control">↑</div>
+    <button id="left-control" aria-label="Move left" disabled>←</button>
+    <button id="right-control" aria-label="Move right" disabled>→</button>
+    <button id="jump-control" aria-label="Jump" disabled>↑</button>
     
     <script type="module" src="/src/main.js"></script>
   </body>

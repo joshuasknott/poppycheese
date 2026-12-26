@@ -266,7 +266,7 @@ gltfLoader.load('/models/mouse/scene.gltf', (gltf) => {
 });
 
 // 5. Game State and Variables
-let gameRunning = true;
+let gameRunning = false;
 const moveSpeed = 0.3;
 const gameSpeed = 0.12;
 const cheeses = [];
@@ -274,7 +274,7 @@ const obstacles = [];
 const knives = [];
 let score = 0;
 let highScore = 0;
-const keys = { a: false, d: false };
+const keys = { a: new Set(), d: new Set() };
 
 // Jump mechanics variables
 let velocityY = 0;
@@ -382,7 +382,7 @@ function saveHighScore() {
 }
 
 function gameOver() {
-  gameRunning = false;
+  setPlaying(false);
   clearInterval(cheeseInterval);
   clearInterval(obstacleInterval);
   clearInterval(knifeInterval);
@@ -407,6 +407,7 @@ function gameOver() {
   finalScoreElement.textContent = `Final Score: ${score}`;
   highScoreDisplayElement.textContent = `High Score: ${highScore}`;
   winScreen.style.display = 'flex';
+  restartButton.focus();
 }
 
 function checkCollision(obj1, obj2) {
@@ -446,78 +447,68 @@ function checkCollision(obj1, obj2) {
 }
 
 // 7. Event Listeners
-window.addEventListener('keydown', (event) => {
-  if (event.key.toLowerCase() === 'a') keys.a = true;
-  if (event.key.toLowerCase() === 'd') keys.d = true;
-  if (event.key === ' ' && !isJumping) {
-    velocityY = 0.4;
-    isJumping = true;
-  }
-});
-
-window.addEventListener('keyup', (event) => {
-  if (event.key.toLowerCase() === 'a') keys.a = false;
-  if (event.key.toLowerCase() === 'd') keys.d = false;
-});
-
-// Touch Controls Event Listeners
 const leftControl = document.getElementById('left-control');
 const rightControl = document.getElementById('right-control');
 const jumpControl = document.getElementById('jump-control');
 
-// Left control (move left)
-leftControl.addEventListener('touchstart', (event) => {
-  event.preventDefault();
-  keys.a = true;
-});
+function releaseInputs() {
+  keys.a.clear();
+  keys.d.clear();
+}
 
-leftControl.addEventListener('touchend', (event) => {
-  event.preventDefault();
-  keys.a = false;
-});
+function setPlaying(playing) {
+  gameRunning = playing;
+  releaseInputs();
+  for (const button of [leftControl, rightControl, jumpControl]) {
+    button.disabled = !playing;
+  }
+}
 
-// Right control (move right)
-rightControl.addEventListener('touchstart', (event) => {
-  event.preventDefault();
-  keys.d = true;
-});
-
-rightControl.addEventListener('touchend', (event) => {
-  event.preventDefault();
-  keys.d = false;
-});
-
-// Jump control
-jumpControl.addEventListener('touchstart', (event) => {
-  event.preventDefault();
-  if (!isJumping) {
+function jump() {
+  if (gameRunning && !isJumping) {
     velocityY = 0.4;
     isJumping = true;
   }
+}
+
+window.addEventListener('blur', releaseInputs);
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) releaseInputs();
 });
 
-// Prevent default touch behavior on all controls
-[leftControl, rightControl, jumpControl].forEach(control => {
-  control.addEventListener('touchmove', (event) => {
-    event.preventDefault();
+window.addEventListener('keydown', (event) => {
+  if (!gameRunning || event.repeat) return;
+  const key = event.key.toLowerCase();
+  if (key === 'a' || key === 'd') keys[key].add('keyboard');
+  if (key === ' ' && !(event.target instanceof HTMLButtonElement)) jump();
+});
+
+window.addEventListener('keyup', (event) => {
+  const key = event.key.toLowerCase();
+  if (key === 'a' || key === 'd') keys[key].delete('keyboard');
+});
+
+// Keep simultaneous touches and keyboard holds independent.
+for (const [button, held] of [[leftControl, keys.a], [rightControl, keys.d]]) {
+  button.addEventListener('pointerdown', (event) => {
+    if (!gameRunning || event.button !== 0) return;
+    button.setPointerCapture(event.pointerId);
+    held.add(event.pointerId);
   });
-  
-  // Also add mouse events for testing on desktop
-  control.addEventListener('mousedown', (event) => {
-    event.preventDefault();
-    if (control === leftControl) keys.a = true;
-    if (control === rightControl) keys.d = true;
-    if (control === jumpControl && !isJumping) {
-      velocityY = 0.4;
-      isJumping = true;
-    }
+  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+    button.addEventListener(type, (event) => held.delete(event.pointerId));
+  }
+  // Keyboard and assistive button activation moves one frame.
+  button.addEventListener('click', (event) => {
+    if (gameRunning && event.detail === 0) held.add('step');
   });
-  
-  control.addEventListener('mouseup', (event) => {
-    event.preventDefault();
-    if (control === leftControl) keys.a = false;
-    if (control === rightControl) keys.d = false;
-  });
+}
+
+jumpControl.addEventListener('pointerdown', (event) => {
+  if (event.button === 0) jump();
+});
+jumpControl.addEventListener('click', (event) => {
+  if (event.detail === 0) jump();
 });
 
 window.addEventListener('resize', () => {
@@ -551,10 +542,10 @@ function animate() {
   if (gameRunning) {
     // Player Movement (only if poppy is loaded)
     if (poppy) {
-      if (keys.a && poppy.position.x > -8) { // Adjusted boundaries for larger board
+      if (keys.a.size && poppy.position.x > -8) { // Adjusted boundaries for larger board
         poppy.position.x -= moveSpeed;
       }
-      if (keys.d && poppy.position.x < 8) { // Adjusted boundaries for larger board
+      if (keys.d.size && poppy.position.x < 8) { // Adjusted boundaries for larger board
         poppy.position.x += moveSpeed;
       }
 
@@ -575,12 +566,15 @@ function animate() {
 
       // Player Tilt Animation
       let targetRotation = 0;
-      if (keys.a) {
+      if (keys.a.size) {
         targetRotation = 0.2; // Tilt left
-      } else if (keys.d) {
+      } else if (keys.d.size) {
         targetRotation = -0.2; // Tilt right
       }
       
+      keys.a.delete('step');
+      keys.d.delete('step');
+
       // Smooth rotation using lerp
       poppy.rotation.z = THREE.MathUtils.lerp(poppy.rotation.z, targetRotation, 0.1);
     }
@@ -670,7 +664,14 @@ function animate() {
 function startGame() {
   // Reset game state
   score = 0;
-  gameRunning = true;
+  setPlaying(true);
+  velocityY = 0;
+  isJumping = false;
+  if (poppy) {
+    poppy.position.set(0, playerBaseY, 0);
+    poppy.rotation.z = 0;
+  }
+  controls.target.set(0, 0, 0);
   loadHighScore();
   updateScoreboard();
   

@@ -15,7 +15,6 @@ body {
   -ms-user-select: none;
   user-select: none;
   -webkit-tap-highlight-color: transparent;
-  touch-action: none;
 }
 
 canvas {
@@ -182,6 +181,7 @@ canvas {
   flex-direction: column;
   font-family: sans-serif;
   text-align: center;
+  z-index: 1800;
   pointer-events: none;
 }
 
@@ -280,6 +280,7 @@ canvas {
 /* Touch Controls for Mobile */
 #left-control, #right-control, #jump-control {
   position: fixed;
+  touch-action: none;
   width: 80px;
   height: 80px;
   background: rgba(255, 255, 255, 0.2);
@@ -329,15 +330,15 @@ canvas {
   transform: translateX(-50%) scale(0.95);
 }
 
-/* Hide touch controls on larger screens */
-@media (min-width: 768px) {
+/* Keep touch controls available on wide phones and tablets. */
+@media (min-width: 769px) and (not (any-pointer: coarse)) {
   #left-control, #right-control, #jump-control {
     display: none;
   }
 }
 
 /* Mobile responsive styles */
-@media (max-width: 768px) {
+@media (max-width: 768px), (any-pointer: coarse) {
   /* In-game title adjustments for mobile */
   #title {
     font-size: 1.6rem;
@@ -485,15 +486,16 @@ canvas {
 }
 
 /* Landscape mobile adjustments */
-@media (max-width: 768px) and (orientation: landscape) {
+@media (max-height: 480px) and (orientation: landscape) {
   #start-screen h1 {
-    font-size: 2.4rem;
+    font-size: 1.8rem;
     margin-bottom: 10px;
   }
 
   #start-screen p {
     font-size: 1rem;
-    margin-bottom: 20px;
+    line-height: 1.25;
+    margin-bottom: 10px;
   }
 
   #start-button {
@@ -518,4 +520,14 @@ canvas {
     width: 80px;
     height: 80px;
   }
+}
+
+#start-screen {
+  overflow-y: auto;
+  justify-content: safe center;
+  touch-action: pan-y pinch-zoom;
+}
+
+#start-screen > * {
+  flex-shrink: 0;
 }
